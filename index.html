@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JH Vending — Breakeven Analysis</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#0f172a;color:#e2e8f0;padding:32px;max-width:1000px;margin:0 auto}
+h1{font-size:24px;margin-bottom:4px;color:#f8fafc}
+.sub{color:#94a3b8;font-size:14px;margin-bottom:28px}
+
+/* Parameters section */
+.params{background:#1e293b;border-radius:12px;padding:24px;border:1px solid #334155;margin-bottom:24px}
+.params h2{font-size:14px;text-transform:uppercase;letter-spacing:.5px;color:#94a3b8;margin-bottom:16px}
+.param-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px}
+.param-group{display:flex;flex-direction:column;gap:4px}
+.param-group label{font-size:12px;color:#94a3b8;font-weight:500}
+.param-group input{background:#0f172a;border:1px solid #334155;border-radius:6px;padding:8px 10px;color:#f8fafc;font-size:14px;font-family:inherit;width:100%}
+.param-group input:focus{outline:none;border-color:#60a5fa}
+.param-group input[type="range"]{-webkit-appearance:none;appearance:none;height:6px;border-radius:3px;border:none;background:#334155;padding:0;margin-top:4px;cursor:pointer}
+.param-group input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:#60a5fa;cursor:pointer;border:2px solid #0f172a}
+.param-group input[type="range"]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:#60a5fa;cursor:pointer;border:2px solid #0f172a}
+.param-group .slider-row{display:flex;align-items:center;gap:12px}
+.param-group .slider-row input[type="range"]{flex:1}
+.param-group .slider-value{min-width:40px;text-align:right;font-weight:600;color:#60a5fa;font-size:16px}
+
+/* Summary cards */
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:24px}
+.card{background:#1e293b;border-radius:12px;padding:18px;border:1px solid #334155}
+.card .label{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:#94a3b8;margin-bottom:4px}
+.card .value{font-size:26px;font-weight:700;color:#f8fafc}
+.card .note{font-size:11px;color:#64748b;margin-top:3px}
+
+.chart-wrap{background:#1e293b;border-radius:12px;padding:20px;border:1px solid #334155;margin-bottom:24px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+thead{position:sticky;top:0;background:#1e293b}
+th{text-align:left;padding:8px 10px;border-bottom:2px solid #334155;color:#94a3b8;font-weight:600;white-space:nowrap}
+td{padding:8px 10px;border-bottom:1px solid #1e293b}
+tr:hover td{background:#1e293b}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.pos{color:#4ade80}
+.neg{color:#f87171}
+.blue{color:#60a5fa}
+h3{font-size:14px;color:#e2e8f0;margin-bottom:12px}
+@media(max-width:640px){.param-grid{grid-template-columns:1fr 1fr}.grid{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+
+<h1>📊 JH Vending — Forecast</h1>
+<p class="sub" id="subtitle">iBoozee Robotic Juicer @ Ultimed Clinic (Tampines)</p>
+
+<!-- PARAMETERS -->
+<div class="params">
+  <h2>⚙️ Parameters</h2>
+  <div class="param-grid">
+    <div class="param-group">
+      <label for="price">Price per Cup ($)</label>
+      <input type="number" id="price" value="2.80" step="0.10" min="1" max="6">
+    </div>
+    <div class="param-group">
+      <label for="rawMat">Raw Material per Cup ($)</label>
+      <input type="number" id="rawMat" value="1.20" step="0.05" min="0" max="5">
+    </div>
+    <div class="param-group">
+      <label for="refillRate">Refilling Rate (%)</label>
+      <input type="number" id="refillRate" value="20" step="1" min="0" max="50">
+    </div>
+    <div class="param-group">
+      <label for="refillFloor">Refilling Floor ($/month)</label>
+      <input type="number" id="refillFloor" value="300" step="10" min="0" max="2000">
+    </div>
+    <div class="param-group">
+      <label for="rent">Rent ($/month)</label>
+      <input type="number" id="rent" value="400" step="25" min="0" max="2000">
+    </div>
+    <div class="param-group">
+      <label for="bankFee">Bank Fee ($/month)</label>
+      <input type="number" id="bankFee" value="10" step="1" min="0" max="50">
+    </div>
+    <div class="param-group" style="grid-column:1/-1">
+      <label>Average Daily Cups Sold: <span id="cupsDisplay">30</span></label>
+      <div class="slider-row">
+        <input type="range" id="cupsSlider" min="0" max="100" value="30" step="1">
+        <span class="slider-value" id="cupsValue">30</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- SUMMARY CARDS -->
+<div class="grid" id="summaryGrid">
+  <div class="card">
+    <div class="label">Avg Monthly Revenue</div>
+    <div class="value blue" id="cardRevenue">$0</div>
+  </div>
+  <div class="card">
+    <div class="label">Avg Monthly Cost</div>
+    <div class="value" id="cardCost" style="color:#f87171">$0</div>
+  </div>
+  <div class="card">
+    <div class="label">Avg Monthly Net Profit</div>
+    <div class="value" id="cardProfit">$0</div>
+  </div>
+  <div class="card">
+    <div class="label">Total Profit (1 Year)</div>
+    <div class="value" id="cardYearProfit">$0</div>
+  </div>
+  <div class="card">
+    <div class="label">Years to Breakeven</div>
+    <div class="value" id="cardBE">—</div>
+    <div class="note" id="cardBENote">on $34,275 upfront capital</div>
+  </div>
+</div>
+
+<!-- CHART -->
+<div class="chart-wrap">
+  <canvas id="breakevenChart"></canvas>
+</div>
+
+<!-- SCENARIO TABLE -->
+<div class="chart-wrap">
+  <h3>📋 Breakeven Scenarios</h3>
+  <div style="overflow-x:auto">
+    <table>
+      <thead>
+        <tr><th>Avg Daily Cups</th><th class="num">Monthly Revenue</th><th class="num">Monthly Cost</th><th class="num">Monthly Profit</th><th class="num">Annual Profit</th><th class="num">Years to BE</th></tr>
+      </thead>
+      <tbody id="scenarioTable"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- CAPITAL TABLE -->
+<div class="chart-wrap">
+  <h3>🧾 Upfront Investment Breakdown</h3>
+  <div style="overflow-x:auto">
+    <table>
+      <thead><tr><th>Item</th><th class="num">Amount</th><th>Type</th></tr></thead>
+      <tbody>
+        <tr><td>Machine (Deposit + Balance)</td><td class="num">$17,000</td><td>Capital</td></tr>
+        <tr><td>Setup Fee</td><td class="num">$8,800</td><td>One-time</td></tr>
+        <tr><td>System Subscription (1yr)</td><td class="num">$1,800</td><td>Prepaid</td></tr>
+        <tr><td>Delivery & Installation</td><td class="num">$1,500</td><td>One-time</td></tr>
+        <tr><td>Warranty (Y2 + Y3)</td><td class="num">$3,000</td><td>Prepaid</td></tr>
+        <tr><td>Relocation to Tampines</td><td class="num">$1,000</td><td>One-time</td></tr>
+        <tr><td>SFA Registration</td><td class="num">$600</td><td>One-time</td></tr>
+        <tr><td>Annual Insurance</td><td class="num">$400</td><td>Prepaid</td></tr>
+        <tr><td>ACRA (3yr + Name)</td><td class="num">$175</td><td>Registration</td></tr>
+        <tr><td>Rental Deposit</td><td class="num">$250</td><td>Deposit</td></tr>
+        <tr style="border-top:2px solid #334155"><td><strong>Prepaid/One-time including deposits</strong></td><td class="num"><strong>$34,525</strong></td><td></td></tr>
+        <tr><td><span style="color:#94a3b8">Less: Refundable Deposits</span></td><td class="num" style="color:#94a3b8">-$1,950</td><td style="color:#94a3b8">(NETS $200 + iBoozee $1,500 + Rental $250)</td></tr>
+        <tr style="border-top:2px solid #334155"><td><strong>Net Capital at Risk</strong></td><td class="num" id="capitalDisplay"><strong>$32,575</strong></td><td></td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+// Capital constant
+const CAPITAL = 32575;
+
+function getParams() {
+  return {
+    price: parseFloat(document.getElementById('price').value) || 2.80,
+    rawMat: parseFloat(document.getElementById('rawMat').value) || 1.20,
+    refillRate: (parseFloat(document.getElementById('refillRate').value) || 20) / 100,
+    refillFloor: parseFloat(document.getElementById('refillFloor').value) || 300,
+    rent: parseFloat(document.getElementById('rent').value) || 400,
+    bankFee: parseFloat(document.getElementById('bankFee').value) || 10,
+    D: parseInt(document.getElementById('cupsSlider').value) || 30
+  };
+}
+
+function calc(p, D) {
+  const daysPerMonth = 30.4;
+  const revenue = D * daysPerMonth * p.price;
+  const txnFee = revenue * 0.025;  // 2.5% NETS
+  const rawTotal = D * daysPerMonth * p.rawMat;
+  const fixedCost = p.rent + p.bankFee;
+  // Refilling: max(floor, rate × revenue)
+  const refill = Math.max(p.refillFloor, p.refillRate * revenue);
+  const totalCost = rawTotal + txnFee + refill + fixedCost;
+  const profit = revenue - totalCost;
+  return { revenue, rawTotal, txnFee, refill, fixedCost, totalCost, profit };
+}
+
+function yearsToBE(profit) {
+  if (profit <= 0) return Infinity;
+  return CAPITAL / (profit * 12);
+}
+
+function fmt(n) {
+  return n < 0 ? `-$${Math.abs(n).toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2})}` : `$${n.toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2})}`;
+}
+
+let chartInstance = null;
+
+function updateAll() {
+  const p = getParams();
+  // Update slider display
+  document.getElementById('cupsDisplay').textContent = p.D;
+  document.getElementById('cupsValue').textContent = p.D;
+  const res = calc(p, p.D);
+  const annualProfit = res.profit * 12;
+  const be = yearsToBE(res.profit);
+
+  // Summary cards
+  document.getElementById('cardRevenue').textContent = fmt(res.revenue);
+  document.getElementById('cardCost').textContent = fmt(res.totalCost);
+  const profitEl = document.getElementById('cardProfit');
+  profitEl.textContent = fmt(res.profit);
+  profitEl.style.color = res.profit >= 0 ? '#4ade80' : '#f87171';
+  const yearProfitEl = document.getElementById('cardYearProfit');
+  yearProfitEl.textContent = annualProfit >= 0 ? fmt(annualProfit) : fmt(annualProfit);
+  yearProfitEl.style.color = annualProfit >= 0 ? '#4ade80' : '#f87171';
+  const beEl = document.getElementById('cardBE');
+  if (be === Infinity) {
+    beEl.textContent = '📛 Never';
+    beEl.style.color = '#f87171';
+    document.getElementById('cardBENote').textContent = 'Monthly loss — capital never recovered';
+  } else {
+    beEl.textContent = `🎯 ${be.toFixed(1)} yr`;
+    beEl.style.color = be <= 5 ? '#4ade80' : be <= 10 ? '#fbbf24' : '#fb923c';
+    document.getElementById('cardBENote').textContent = `on $${CAPITAL.toLocaleString()} upfront capital`;
+  }
+
+  // Chart data
+  const D_vals = [];
+  const BE_vals = [];
+  const profit_vals = [];
+  for (let d = 0; d <= 100; d += 1) {
+    D_vals.push(d);
+    const r = calc(p, d);
+    const y = yearsToBE(r.profit);
+    BE_vals.push(y === Infinity ? null : Math.min(y, 50));
+    profit_vals.push(r.profit);
+  }
+
+  const ctx = document.getElementById('breakevenChart').getContext('2d');
+  if (chartInstance) chartInstance.destroy();
+
+  chartInstance = new Chart(ctx, {
+    type: 'scatter',
+    data: {
+      datasets: [{
+        label: 'Years to Breakeven',
+        data: D_vals.map((d, i) => ({ x: d, y: BE_vals[i] })),
+        backgroundColor: ctx2 => {
+          const y = ctx2.raw ? ctx2.raw.y : null;
+          if (y === null) return 'transparent';
+          return y <= 3 ? '#4ade80' : y <= 7 ? '#fbbf24' : y <= 15 ? '#fb923c' : '#f87171';
+        },
+        pointRadius: 4,
+        pointHoverRadius: 7
+      }, {
+        label: 'Monthly Profit ($)',
+        data: D_vals.map(d => ({ x: d, y: profit_vals[d] })),
+        yAxisID: 'y1',
+        backgroundColor: '#60a5fa',
+        pointRadius: 1,
+        borderColor: '#60a5fa',
+        borderWidth: 1,
+        showLine: true,
+        tension: 0
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: true,
+      aspectRatio: 1.6,
+      plugins: {
+        legend: { labels: { color: '#94a3b8', font: { size: 12 } } },
+        tooltip: {
+          callbacks: {
+            label: ctx2 => {
+              const d = ctx2.parsed.x;
+              const r = calc(p, d);
+              const beY = yearsToBE(r.profit);
+              const beStr = beY === Infinity ? 'Never (loss)' : `${beY.toFixed(1)} years`;
+              return `D=${d} → Rev: $${r.revenue.toFixed(0)}/mth → Profit: $${r.profit.toFixed(2)}/mth → BE: ${beStr}`;
+            }
+          }
+        }
+      },
+      scales: {
+        x: {
+          title: { display: true, text: 'Avg Daily Cups Sold', color: '#94a3b8' },
+          grid: { color: '#334155' },
+          ticks: { color: '#64748b' },
+          min: 0, max: 100
+        },
+        y: {
+          title: { display: true, text: 'Years to Breakeven', color: '#94a3b8' },
+          grid: { color: '#334155' },
+          ticks: { color: '#64748b' },
+          type: 'logarithmic',
+          min: 0.3, max: 50
+        },
+        y1: {
+          position: 'right',
+          title: { display: true, text: 'Monthly Profit ($)', color: '#60a5fa' },
+          grid: { drawOnChartArea: false },
+          ticks: { color: '#60a5fa' }
+        }
+      }
+    }
+  });
+
+  // Scenario table
+  const scenarios = [0, 5, 10, 14, 17, 18, 20, 25, 30, 35, 40, 50, 60, 80, 100];
+  const tbody = document.getElementById('scenarioTable');
+  tbody.innerHTML = '';
+  for (const D of scenarios) {
+    const r = calc(p, D);
+    const ap = r.profit * 12;
+    const beY = yearsToBE(r.profit);
+    const beStr = beY === Infinity ? '📛 Never' : `🎯 ${beY.toFixed(1)} yr`;
+    const color = r.profit > 0 ? (beY <= 5 ? '#4ade80' : beY <= 10 ? '#fbbf24' : '#fb923c') : '#f87171';
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td><strong>${D}</strong></td>
+      <td class="num">${fmt(r.revenue)}</td>
+      <td class="num" style="color:#f87171">${fmt(r.totalCost)}</td>
+      <td class="num" style="color:${color}">${r.profit >= 0 ? '+' : ''}${fmt(r.profit)}</td>
+      <td class="num" style="color:${color}">${ap >= 0 ? '+' : ''}${fmt(ap)}</td>
+      <td class="num" style="color:${beY <= 5 ? '#4ade80' : beY <= 10 ? '#fbbf24' : beY <= 20 ? '#fb923c' : '#f87171'}"><strong>${beStr}</strong></td>
+    `;
+    tbody.appendChild(tr);
+  }
+}
+
+// Bind events
+document.querySelectorAll('.params input').forEach(el => el.addEventListener('input', updateAll));
+updateAll();
+</script>
+</body>
+</html>
